@@ -1,129 +1,54 @@
-# Jules: Fast-Track Agentic PoC for Sepsis Detection
+# Agentic AI Framework for Early Sepsis Detection and Clinical Decision Support
 
-This project implements an **Agentic Framework** for early sepsis detection and management using synthetic patient data. The system is designed to simulate a real-world clinical workflow where digital agents monitor vital signs, generate treatment plans based on Sepsis-3 guidelines, and execute orders via a mock FHIR interface.
+Proof-of-concept five-agent pipeline combining three natural language processing (NLP) methods for end-to-end sepsis detection and clinical decision support, evaluated on fully synthetic electronic health record (EHR) data. No real patient data were accessed or used at any stage.
 
-## 🚀 Project Overview
+This repository accompanies the manuscript: *An agentic artificial intelligence framework for early sepsis detection and clinical decision support using natural language processing and synthetic electronic health record data* (Vidit Jain, Rutgers University).
 
-The goal of this Proof-of-Concept (PoC) is to demonstrate the capabilities of an agentic system in a healthcare setting. Specifically, it aims to:
-1.  **Monitor** patient data streams for Sepsis-3 screening criteria (HR, RR, Temp, Lactate).
-2.  **Generate** personalized treatment plans using a Retrieval-Augmented Generation (RAG) pipeline powered by a local Large Language Model (LLM).
-3.  **Execute** clinical orders autonomously (simulated).
-4.  **Verify** and explain decisions using simulated SHAP feature importance.
+## Architecture
 
-## 🏗️ System Design
+Orchestrated with LangGraph as a stateful directed acyclic graph with conditional routing — downstream agents activate only when the sepsis risk score is ≥ 2, so LLM inference is incurred only on alert.
 
-The architecture follows a modular pipeline:
+1. **Perceptor Agent** — three NLP methods: LOINC-coded named entity recognition on structured vital signs (8867-4 heart rate, 9279-1 respiratory rate, 8310-5 temperature, 32693-4 lactate); Sepsis-3 threshold pattern matching (weighted risk score, alert at ≥ 2); and MedCAT free-text entity extraction from clinical notes (UMLS CUIs), with a deterministic keyword fallback.
+2. **Planner Agent** — retrieval-augmented generation over `sepsis_guidelines.txt` with a locally running Ollama/Gemma LLM, generating Hour-1 Sepsis Bundle orders as structured JSON, with a deterministic parse-failure fallback.
+3. **Executor Agent** — simulated FHIR R4 order placement with order IDs and status logging.
+4. **Verifier Agent** — SHAP-proxy feature importance (normalized absolute deviation from clinical baselines; scores sum to 1.0 per encounter).
+5. **Evaluator Agent** — LLM-as-a-Judge scoring of the generated treatment plan against entities extracted from the clinical note (0–100, Low/Medium/High alignment).
 
-1.  **Data Generation:**
-    *   A Python script (`generate_synthetic_data.py`) creates a synthetic cohort of patients, mimicking the output of tools like Synthea.
-    *   It generates diverse demographics and vital sign patterns, including specific sepsis indicators (e.g., elevated Lactate, Tachycardia).
-    *   **Output:** `patients.csv`, `encounters.csv`, `observations.csv`.
+## Data
 
-2.  **Harmonization:**
-    *   The raw CSV data is mapped to a unified, patient-centric JSON structure (`harmonize_data.py`).
-    *   This aligns the data with a simplified MIMIC-IV schema (`vitalsign`, `labevents`, `admissions`).
-    *   **Output:** `harmonized_data.json`.
+A synthetic cohort of 200 patients and 629 encounters (random seed 42), generated programmatically (`generate_synthetic_data.py`) to mirror the MIMIC-IV CHARTEVENTS/LABEVENTS schema, then harmonized into patient-centric JSON (`harmonize_data.py`). Each encounter carries four LOINC-coded vital signs and a synthetic clinical note.
 
-3.  **Agentic Orchestration:**
-    *   The core logic resides in `orchestrator.py`, built using **LangGraph**.
-    *   It manages the flow between four specialized agents:
-        *   **NLP Perceptor Agent:** Uses a Transformer-based sequence classification model (**Bio_ClinicalBERT**) to analyze unstructured clinical notes. It predicts the probability of sepsis presence based on the text.
-        *   **Planner Agent:** Uses **Ollama (Gemma)** and RAG (Sepsis Guidelines) to reason about the patient's condition and decompose the "Sepsis Bundle" into tasks, triggered when the NLP model detects high risk.
-        *   **Executor Agent:** Mocks a FHIR API to "place orders" (e.g., fluid bolus, antibiotics) and logs the actions.
-        *   **Verifier Agent:** Provides explainability by calculating feature importance (simulated SHAP values) for the alert.
+## Results (synthetic cohort)
 
-4.  **Evaluation:**
-    *   The `evaluate.py` script calculates key performance metrics:
-        *   **AUROC / AUPRC:** Accuracy of sepsis detection.
-        *   **ECE:** Expected Calibration Error (Safety metric).
-        *   **Latency:** System response time.
-    *   It also generates visual assets for reporting (`shap_importance_plot.png`, `response_time_comparison.png`).
+- Sepsis alerts: 304 of 629 encounters (48.3%)
+- AUROC 0.989, AUPRC 0.977, expected calibration error 0.053
+- All four Hour-1 Bundle orders generated in every alerted encounter
+- Dominant SHAP-proxy feature: heart rate (mean importance 0.723)
+- LLM-as-a-Judge scores 40–85/100, sensitive to clinical note specificity
+- Mean latency: 3.86 s (alert path), 0.10 s (non-alert path); latency is simulated
 
-## 🤖 Agent Roles
+**Interpretation caveat:** these metrics measure internal consistency within a controlled synthetic environment, not clinical performance. The same Sepsis-3 thresholds embedded in the data generator are used by the Perceptor for detection (circular validation). Validation on credentialed real-world data (e.g., MIMIC-IV) is the planned next step. This is a research proof of concept, not a clinical tool.
 
-| Agent | Responsibility | Logic / Tech |
-| :--- | :--- | :--- |
-| **NLP Perceptor** | Analyzing unstructured data | `emilyalsentzer/Bio_ClinicalBERT` for Sequence Classification & **MedCAT** for Entity Extraction (CUI Mapping) |
-| **Planner** | Decision Making | LLM (Ollama/Gemma) + RAG (Guidelines) |
-| **Evaluator** | Plan Validation | LLM Judge comparing the treatment plan against MedCAT extracted CUI conditions |
-| **Executor** | Action | Mock FHIR API Interface |
-| **Verifier** | Explainability | Simulated SHAP Analysis |
+## Usage
 
-### 🧬 CUI Codes Extracted
+Prerequisites: Python 3.9+, Ollama running locally with the `gemma` model.
 
-The NLP Perceptor pipeline specifically looks for text in clinical notes to map to the following UMLS CUI codes:
-- **C0243026** - Sepsis
-- **C1090680** - Severe Sepsis
-- **C0151744** - Septic Shock
-- **C0039082** - Systemic Inflammatory Response Syndrome (SIRS)
-- **C0020649** - Hypotension
-- **C0001125** - Lactic Acidosis
-
-## 🛠️ Usage
-
-### Prerequisites
-- Python 3.9+
-- Ollama (running locally with `gemma` model)
-
-### Installation
 ```bash
-# 1. Install Python dependencies
 pip install -r requirements.txt
-
-# 2. Download the required Spacy model for MedCAT
 python -m spacy download en_core_web_md
-
-# 3. Generate the local MedCAT Concept Database (CDB) and Vocabulary
-python medcat_setup.py
-
-# 4. Install and start Ollama (if not already running)
-# (See ollama.com for instructions)
+python medcat_setup.py          # generate the local MedCAT concept database
 ollama pull gemma
-```
 
-### Running the Pipeline
-```bash
-# 1. Generate Synthetic Data
 python3 generate_synthetic_data.py
-
-# 2. Harmonize Data
 python3 harmonize_data.py
-
-# 3. Run the Agent Orchestration
 python3 orchestrator.py
-
-# 4. Evaluate Results
 python3 evaluate.py
 ```
 
-## 📊 Example Output
+## AI assistance disclosure
 
-**Scenario:** Patient P006 presents with high heart rate and elevated lactate.
+Pipeline code was generated with AI assistance (Claude, Anthropic) under the author's direction; the author designed the system architecture and clinical specifications and reviewed, tested, and debugged all generated code, as declared in the manuscript.
 
-**Agent Logs:**
-```
-INFO:__main__:--- NLP PERCEPTOR AGENT (Bio_ClinicalBERT) ---
-INFO:__main__:NLP Alert triggered with score 0.84 for P000
-INFO:__main__:--- PLANNER AGENT ---
-INFO:__main__:--- EXECUTOR AGENT ---
-INFO:agents:Order 'Order Lactate Redraw' placed (ID: ORD-2293, Status: success)
-INFO:agents:Order 'Administer 30mL/kg Crystalloid' placed (ID: ORD-9369, Status: success)
-INFO:agents:Order 'Order Blood Cultures' placed (ID: ORD-3136, Status: success)
-INFO:agents:Order 'Administer Broad-Spectrum Antibiotics' placed (ID: ORD-5631, Status: success)
-INFO:__main__:--- VERIFIER AGENT ---
-```
+## Contact
 
-**Explanation:**
-```
-Feature Importance Analysis (SHAP-proxy):
-- Heart Rate: 117.0 (Importance: 0.75)
-- Lactate: 3.4 (Importance: 0.04)
-```
-
-## 📈 Results (PoC Batch)
-
-- **AUROC:** ~0.95
-- **AUPRC:** ~0.89
-- **Latency:** ~3.6s (avg)
-
-*Note: Metrics are based on a small synthetic batch and simulated latency.*
+Vidit Jain, Department of Health Informatics, Rutgers University — vidit.jain@rutgers.edu — ORCID 0009-0004-8654-4435

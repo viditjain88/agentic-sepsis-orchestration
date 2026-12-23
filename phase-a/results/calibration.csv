@@ -1,0 +1,17 @@
+model,predicted,observed,n
+Logistic regression (structured),0.036746944108398384,0.016260162601626018,123
+Logistic regression (structured),0.1373489186055749,0.26666666666666666,30
+Logistic regression (structured),0.24096424686018597,0.46153846153846156,13
+Logistic regression (structured),0.347699623148618,0.4,10
+Logistic regression (structured),0.4282327683943411,0.4,5
+Logistic regression (structured),0.6302711232581683,0.6,5
+Gradient boosting (structured+notes),0.006200758311169477,0.06289308176100629,159
+Gradient boosting (structured+notes),0.134801951524247,0.2222222222222222,9
+Gradient boosting (structured+notes),0.8729217640123531,0.6666666666666666,6
+Gradient boosting (structured+notes),0.9519219690744954,0.6,5
+Agentic composite (full),0.022856090897902415,0.038461538461538464,130
+Agentic composite (full),0.14299473312679953,0.125,24
+Agentic composite (full),0.2419537186940885,0.25,8
+Agentic composite (full),0.35812421777704334,0.75,12
+Agentic composite (full),0.46416933819921397,0.16666666666666666,6
+Agentic composite (full),0.5569557044267348,0.6666666666666666,6

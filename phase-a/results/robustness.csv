@@ -1,0 +1,4 @@
+scenario,auroc
+extra_lab_missingness_30pct,0.9042457091237579
+vitals_noise,0.8870822041553749
+prevalence_shift_10pct,0.8672086720867209
